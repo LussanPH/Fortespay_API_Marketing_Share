@@ -39,6 +39,7 @@ Atualiza a planilha com todos os clientes da Fortespay. Junta cinco planilhas e 
    - Atualiza os campos dos clientes existentes (funil, grupo empresarial, nome da empresa, município, representante, UF, cliente Fortes) com os valores novos que não estejam vazios, e acrescenta os clientes novos.
    - Se algum cliente da base passada **não aparece mais** na base atual, ele é mantido na planilha com os dados que já tinha, sem alteração, e também listado em `Dados_Excluidos.csv` (veja abaixo).
 4. Quando o representante está vazio, preenche com a unidade correspondente ao município/UF.
+5. Repassa a indicação do grupo: só a matriz do grupo costuma estar no Nectar, então as demais empresas ficam com o nome da unidade do município (ex.: `RECIFE`) ou vazias, embora o grupo inteiro tenha sido indicado pela unidade da matriz (ex.: `UNF RECIFE`). Se as empresas do grupo que têm indicação (UNF/UNR/FLL ou `MATRIZ`) apontam para uma única unidade, as que estão vazias ou com a unidade do município recebem essa indicação. Valores `MATRIZ` e `Não se aplica` nunca são sobrescritos. Grupos sem nenhuma indicação, ou com indicações diferentes entre si, não mudam e ficam para revisão manual.
 
 **Respostas**
 

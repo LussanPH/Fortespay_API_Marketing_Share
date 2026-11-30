@@ -123,6 +123,29 @@ def extrair_df_dados(df_base_somapay : pd.DataFrame, df_base_ag : pd.DataFrame, 
     return df_dados
 
 
+def propagar_representante_do_grupo(df : pd.DataFrame, unidades_municipio : set):
+    # Só a matriz do grupo está no Nectar; os outros CNPJs ficam vazios ou com a unidade do município,
+    # mas o grupo inteiro foi indicado pela unidade da matriz. Grupos com indicações divergentes não mudam.
+    df = df.copy()
+
+    rep = df['Nome Representante']
+    rep_norm = rep.astype('string').str.strip().str.upper()
+
+    eh_municipio = rep_norm.isin(unidades_municipio).fillna(False).astype(bool)
+    repassavel = (rep.notna() & ~eh_municipio & (rep_norm != 'NÃO SE APLICA')).fillna(False).astype(bool)
+
+    indicacoes = df.loc[repassavel].assign(_norm=rep_norm[repassavel]).groupby('grupo_empresarial')
+
+    indicacao_unica = indicacoes['_norm'].nunique() == 1
+    rep_do_grupo = indicacoes['Nome Representante'].first()[indicacao_unica]
+
+    alvo = (rep.isna() | eh_municipio) & df['grupo_empresarial'].isin(rep_do_grupo.index)
+
+    df.loc[alvo, 'Nome Representante'] = df.loc[alvo, 'grupo_empresarial'].map(rep_do_grupo)
+
+    return df
+
+
 def update_somaoffice(df_somaoffice_atual : pd.DataFrame, df_somaoffice_passado : pd.DataFrame, df_unidades_municipios : pd.DataFrame):
     try:
 
@@ -197,6 +220,11 @@ def update_somaoffice(df_somaoffice_atual : pd.DataFrame, df_somaoffice_passado 
         df_somaoffice_atualizado.loc[sem_representante, 'Nome Representante'] = df_somaoffice_atualizado.loc[sem_representante, 'UNIDADE']
 
         df_somaoffice_atualizado = df_somaoffice_atualizado.drop(columns=['UNIDADE'])
+
+        # MATRIZ também é unidade da AG, então nunca é tratada como unidade de município.
+        unidades_municipio = set(df_unidades_municipios['UNIDADE'].dropna().str.strip()) - {'MATRIZ'}
+
+        df_somaoffice_atualizado = propagar_representante_do_grupo(df_somaoffice_atualizado, unidades_municipio)
 
         if len(df_excluidos) > 0:
             df_somaoffice_atualizado = pd.concat([df_somaoffice_atualizado, df_excluidos.reindex(columns=df_somaoffice_atualizado.columns)], ignore_index=True)
