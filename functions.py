@@ -2,6 +2,16 @@ import pandas as pd
 import numpy as np
 from datetime import datetime, date, timedelta
 from dateutil.relativedelta import relativedelta
+from dateutil import tz
+
+
+def data_referencia(hoje : date | None = None):
+    # O Somaoffice exporta em d-1: o dado de hoje reflete até ontem.
+    # O "hoje" é o de Brasília, pois o servidor pode rodar em UTC (depois das 21h lá já seria amanhã).
+    if hoje is None:
+        hoje = datetime.now(tz.gettz("America/Sao_Paulo")).date()
+
+    return hoje - timedelta(days=1)
 
 
 def limpar_detalhamento_empresas(df_somaoffice_bruto : pd.DataFrame):
@@ -236,13 +246,14 @@ def update_somaoffice(df_somaoffice_atual : pd.DataFrame, df_somaoffice_passado 
         raise e
     
     
-def update_somaoffice_tempo(somaoffice_limpo : pd.DataFrame, somaoffice_tempo : pd.DataFrame):
+def update_somaoffice_tempo(somaoffice_limpo : pd.DataFrame, somaoffice_tempo : pd.DataFrame, hoje : date | None = None):
     try:
         somaoffice_limpo = somaoffice_limpo.loc[somaoffice_limpo['Prim cashin'].notna()]
-        
+
         somaoffice_limpo = somaoffice_limpo.rename(columns={'Contas Cad':'Contas Cad.', 'CNPJ':'cnpj', 'grupo_empresarial':'Grupo'})
 
-        today = date.today()
+        # Mês e ano da data de referência (d-1), não do dia da execução.
+        today = data_referencia(hoje)
 
         somaoffice_limpo['Mês'] = today.month
 
@@ -271,11 +282,12 @@ def update_somaoffice_tempo(somaoffice_limpo : pd.DataFrame, somaoffice_tempo : 
         raise e
     
     
-def update_somaoffice_tempo_totais(df_somaoffice_totais : pd.DataFrame, df_tempo_totais : pd.DataFrame):
+def update_somaoffice_tempo_totais(df_somaoffice_totais : pd.DataFrame, df_tempo_totais : pd.DataFrame, hoje : date | None = None):
     try:
         df_somaoffice_totais = df_somaoffice_totais.iloc[:-3, :]
 
-        today = date.today()
+        # Ano da data de referência (d-1), não do dia da execução.
+        today = data_referencia(hoje)
 
         ano = today.year
 

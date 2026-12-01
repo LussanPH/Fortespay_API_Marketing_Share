@@ -79,10 +79,10 @@ Atualiza diariamente a planilha de evolução no tempo com os dados mais recente
 
 **O que ele faz**
 
-1. Mantém só as empresas com primeiro cash-in (`Prim cashin` preenchido) e as marca com o mês e o ano de hoje.
-2. Remove da aba `Export` as linhas do mês/ano atual e acrescenta as novas. Rodar várias vezes no mesmo mês substitui o mês, sem duplicar.
+1. Mantém só as empresas com primeiro cash-in (`Prim cashin` preenchido) e as marca com o mês e o ano da data de referência: **ontem**, pois o Somaoffice exporta em d-1 (em 01/12 os dados entram como novembro; dezembro só a partir de 02/12). O "hoje" é o de Brasília.
+2. Remove da aba `Export` as linhas do mês/ano de referência e acrescenta as novas. Rodar várias vezes no mesmo mês substitui o mês, sem duplicar.
 3. Separa o resultado em visões por empresa e por grupo.
-4. Nos totais, converte o nome do mês em data e substitui os registros do ano atual, preservando os anos anteriores.
+4. Nos totais, converte o nome do mês em data e substitui os registros do ano de referência, preservando os anos anteriores.
 
 **Resposta**
 
