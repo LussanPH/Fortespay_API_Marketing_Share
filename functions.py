@@ -248,8 +248,7 @@ def update_somaoffice(df_somaoffice_atual : pd.DataFrame, df_somaoffice_passado 
     
 def update_somaoffice_tempo(somaoffice_limpo : pd.DataFrame, somaoffice_tempo : pd.DataFrame, hoje : date | None = None):
     try:
-        somaoffice_limpo = somaoffice_limpo.loc[somaoffice_limpo['Prim cashin'].notna()]
-
+        # Empresas sem primeiro cash-in também entram (com métricas vazias).
         somaoffice_limpo = somaoffice_limpo.rename(columns={'Contas Cad':'Contas Cad.', 'CNPJ':'cnpj', 'grupo_empresarial':'Grupo'})
 
         # Mês e ano da data de referência (d-1), não do dia da execução.
