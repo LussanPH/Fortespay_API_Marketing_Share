@@ -12,6 +12,7 @@ export default defineConfig({
       '/somaoffice_tempo': API_LOCAL,
       '/openapi.json': API_LOCAL,
       '/docs': API_LOCAL,
+      '/exportar': API_LOCAL,
     },
   },
 })

@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ENDPOINTS, detectarTipo } from './config.js'
-import { DOCS_URL, enviar, pingApi } from './api.js'
+import { DOCS_URL, chaveSalva, enviar, exportarDados, pingApi, salvarChave } from './api.js'
 import Dropzone from './components/Dropzone.jsx'
 import FileRow from './components/FileRow.jsx'
 import EndpointCard from './components/EndpointCard.jsx'
@@ -16,11 +16,12 @@ export default function App() {
   const [progresso, setProgresso] = useState({ atual: 0, total: 0 })
   const [aviso, setAviso] = useState('')
   const [apiOnline, setApiOnline] = useState(null)
-  const urlsRef = useRef([])
+  const [chave, setChave] = useState(chaveSalva)
+  const [exportando, setExportando] = useState(false)
+  const [erroExportar, setErroExportar] = useState('')
 
   useEffect(() => {
     pingApi().then(setApiOnline)
-    return () => urlsRef.current.forEach(URL.revokeObjectURL)
   }, [])
 
   const contagem = useMemo(() => {
@@ -36,13 +37,15 @@ export default function App() {
       ENDPOINTS.map((ep) => {
         const tipos = Object.values(ep.campos)
         const faltando = tipos.filter((t) => !contagem[t])
-        const duplicados = tipos.filter((t) => contagem[t] > 1)
+        // Um arquivo opcional repetido também bloqueia: a API não saberia qual usar.
+        const duplicados = [...tipos, ...Object.values(ep.opcionais || {})].filter((t) => contagem[t] > 1)
         return {
           ep,
           total: tipos.length,
           presentes: tipos.length - faltando.length,
           faltando,
           duplicados,
+          opcionais: Object.values(ep.opcionais || {}).map((tipo) => ({ tipo, presente: Boolean(contagem[tipo]) })),
           completo: faltando.length === 0 && duplicados.length === 0,
         }
       }),
@@ -50,6 +53,8 @@ export default function App() {
   )
 
   const selecionados = estados.filter((e) => e.completo && !desmarcados.includes(e.ep.path))
+
+  const chaveInformada = chave.trim() !== ''
 
   function adicionarArquivos(lista) {
     const aceitos = lista.filter((f) => /\.(xlsx|csv)$/i.test(f.name))
@@ -76,62 +81,116 @@ export default function App() {
     setDesmarcados((atuais) => (marcado ? atuais.filter((p) => p !== path) : [...atuais, path]))
   }
 
-  function limparResultados() {
-    urlsRef.current.forEach(URL.revokeObjectURL)
-    urlsRef.current = []
-    setResultados([])
+  function alterarChave(valor) {
+    setChave(valor)
+    salvarChave(valor.trim())
   }
 
   function limparTudo() {
-    limparResultados()
+    setResultados([])
     setArquivos([])
     setDesmarcados([])
     setAviso('')
+    setErroExportar('')
+  }
+
+  // Troca o resultado de um endpoint sem mexer nos outros.
+  function atualizar(path, dados) {
+    setResultados((atuais) => atuais.map((r) => (r.path === path ? { path: r.path, titulo: r.titulo, ...dados } : r)))
+  }
+
+  function montarForm(ep, cnpjsConfirmados) {
+    const form = new FormData()
+
+    for (const [campo, tipo] of Object.entries(ep.campos)) {
+      const arquivo = arquivos.find((a) => a.tipo === tipo)
+      form.append(campo, arquivo.file, arquivo.file.name)
+    }
+
+    for (const [campo, tipo] of Object.entries(ep.opcionais || {})) {
+      const arquivo = arquivos.find((a) => a.tipo === tipo)
+      if (arquivo) form.append(campo, arquivo.file, arquivo.file.name)
+    }
+
+    if (cnpjsConfirmados) form.append('confirmar_exclusoes', JSON.stringify(cnpjsConfirmados))
+
+    return form
   }
 
   async function enviarTudo() {
     const alvo = selecionados
-    limparResultados()
     setEnviando(true)
     setResultados(alvo.map(({ ep }) => ({ path: ep.path, titulo: ep.titulo, status: 'aguardando' })))
-
-    const atualizar = (i, dados) =>
-      setResultados((atuais) => atuais.map((r, idx) => (idx === i ? { ...r, ...dados } : r)))
 
     // Um endpoint depois do outro: a API processa com pouca memória.
     for (let i = 0; i < alvo.length; i++) {
       const { ep } = alvo[i]
       setProgresso({ atual: i + 1, total: alvo.length })
-      atualizar(i, { status: 'enviando' })
+      atualizar(ep.path, { status: 'enviando' })
 
-      const form = new FormData()
-      for (const [campo, tipo] of Object.entries(ep.campos)) {
-        const arquivo = arquivos.find((a) => a.tipo === tipo)
-        form.append(campo, arquivo.file, arquivo.file.name)
-      }
-
-      const r = await enviar(ep.path, form)
-
-      let url
-      if (r.blob) {
-        url = URL.createObjectURL(r.blob)
-        urlsRef.current.push(url)
-      }
-      atualizar(i, { status: r.status, mensagem: r.mensagem, url, nomeArquivo: r.nomeArquivo })
+      atualizar(ep.path, await enviar(ep.path, montarForm(ep), chave.trim()))
     }
 
     setEnviando(false)
   }
 
+  // A API não gravou nada no 409. Aqui o usuário já viu a lista e confirma: reenvia os mesmos arquivos com os CNPJs.
+  async function confirmarExclusoes(path) {
+    const ep = ENDPOINTS.find((e) => e.path === path)
+    const cnpjs = resultados.find((r) => r.path === path).exclusoes.map((e) => e.cnpj)
+
+    setEnviando(true)
+    setProgresso({ atual: 1, total: 1 })
+    atualizar(path, { status: 'enviando' })
+
+    atualizar(path, await enviar(path, montarForm(ep, cnpjs), chave.trim()))
+
+    setEnviando(false)
+  }
+
+  async function baixarDados() {
+    setExportando(true)
+    setErroExportar('')
+
+    const r = await exportarDados(chave.trim())
+
+    if (r.ok) {
+      const url = URL.createObjectURL(r.blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = r.nomeArquivo
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } else {
+      setErroExportar(r.mensagem)
+    }
+
+    setExportando(false)
+  }
+
   return (
     <main className="page">
       <section className="card">
-        <h1 className="card__titulo">Atualizar planilhas</h1>
-        <p className="card__sub">Solte todos os arquivos de uma vez e envie para a API da Fortespay.</p>
+        <h1 className="card__titulo">Atualizar dados</h1>
+        <p className="card__sub">Solte os exports e envie para a API da Fortespay. O histórico fica guardado no banco.</p>
 
         <div className={`status status--${apiOnline === null ? 'espera' : apiOnline ? 'on' : 'off'}`}>
           <span className="status__ponto" />
           {apiOnline === null ? 'Conectando à API…' : apiOnline ? 'API online' : 'API indisponível'}
+        </div>
+
+        <div className="campo">
+          <label className="label" htmlFor="chave">Chave de acesso <span className="obrigatorio">*</span></label>
+          <input
+            id="chave"
+            type="password"
+            className="input"
+            value={chave}
+            onChange={(e) => alterarChave(e.target.value)}
+            disabled={enviando}
+            autoComplete="off"
+            placeholder="Fornecida por quem administra a API"
+          />
         </div>
 
         <div className="campo">
@@ -170,7 +229,7 @@ export default function App() {
         <button
           type="button"
           className="botao"
-          disabled={enviando || selecionados.length === 0}
+          disabled={enviando || selecionados.length === 0 || !chaveInformada}
           onClick={enviarTudo}
         >
           {enviando ? (
@@ -186,7 +245,7 @@ export default function App() {
         {resultados.length > 0 && (
           <div className="campo campo--resultado">
             <span className="label">Resultado</span>
-            <Results resultados={resultados} />
+            <Results resultados={resultados} onConfirmar={confirmarExclusoes} desabilitado={enviando} />
           </div>
         )}
 
@@ -194,10 +253,14 @@ export default function App() {
           <button type="button" className="link" onClick={limparTudo} disabled={enviando}>
             Limpar tudo
           </button>
+          <button type="button" className="link" onClick={baixarDados} disabled={enviando || exportando || !chaveInformada}>
+            {exportando ? 'Gerando planilha…' : 'Baixar dados atuais (.xlsx)'}
+          </button>
           <a className="link" href={DOCS_URL} target="_blank" rel="noreferrer">
             Documentação da API
           </a>
         </div>
+        {erroExportar && <p className="aviso">{erroExportar}</p>}
       </section>
     </main>
   )
