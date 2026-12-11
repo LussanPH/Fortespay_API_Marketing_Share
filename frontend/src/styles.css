@@ -305,6 +305,9 @@ body {
 .endpoint__detalhe { font-size: 13px; color: var(--muted); }
 .endpoint__detalhe--erro { color: var(--red-link); }
 
+.endpoint__opcional { font-size: 13px; color: var(--muted); }
+.endpoint__opcional--ativo { color: var(--text); font-weight: 500; }
+
 /* ---------- Botão ---------- */
 .botao {
   width: 100%;
@@ -400,6 +403,38 @@ body {
 
 .resultado--conflito .resultado__status,
 .resultado--erro .resultado__status { color: var(--red-link); }
+
+/* Campo de texto (chave de acesso). */
+.input {
+  height: 40px;
+  padding: 0 12px;
+  background-color: var(--card);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+}
+
+.input:focus-visible { outline: 2px solid var(--red); outline-offset: 1px; }
+.input:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* Lista de clientes excluídos / ignorados dentro do card de resultado. */
+.exclusoes {
+  margin: 0;
+  padding: 8px 12px;
+  max-height: 180px;
+  overflow-y: auto;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: var(--card);
+  border-radius: 3px;
+  font-size: 13px;
+}
+
+.exclusoes code { color: var(--muted); }
 
 /* ---------- Links e rodapé ---------- */
 .link {

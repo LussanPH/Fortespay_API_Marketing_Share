@@ -43,8 +43,15 @@ def extrair_df_dados(df_base_somapay : pd.DataFrame, df_base_ag : pd.DataFrame, 
     df_base_crm_cnpj_corrigido = df_base_crm.rename(columns={'Contato: CNPJ':'CNPJ'})
     df_base_crm_cnpj_corrigido['CNPJ'] = df_base_crm_cnpj_corrigido['CNPJ'].str.strip('"')
     df_base_crm_cnpj_corrigido['Contato: Razão Social'] = df_base_crm_cnpj_corrigido['Contato: Razão Social'].fillna('Nenhum')
-    df_base_crm_cnpj_corrigido = df_base_crm_cnpj_corrigido.drop_duplicates(subset=['CNPJ'])
 
+    prioridade = {'Ganha': 0, 'Aberta': 1, 'Prorrogada': 2, 'Perdida': 3, 'Descartada': 4}
+    df_base_crm_cnpj_corrigido = (df_base_crm_cnpj_corrigido.assign(_p=df_base_crm_cnpj_corrigido['Fase'].map(prioridade).fillna(9))
+                                  .sort_values(['_p', 'Fechamento', 'Data atualização'], ascending=[True, False, False])
+                                  .drop_duplicates('CNPJ'))
+
+    print(df_base_crm_cnpj_corrigido.size)
+
+    
 
 
     #SOMAPAY X AG

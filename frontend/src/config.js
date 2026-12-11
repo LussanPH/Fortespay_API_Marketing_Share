@@ -3,15 +3,22 @@ export const TIPOS = {
   detalhamento: 'Detalhamento de Empresas',
   nectar_crm: 'Nectar CRM',
   fortes_ag: 'Fortes AG',
-  somaoffice_passado: 'Somaoffice Passado',
   unidades_municipios: 'Unidades e Municípios',
-  somaoffice_tempo: 'Somaoffice Tempo (Export)',
-  somaoffice_tempo_total: 'Somaoffice Tempo Total',
   somaoffice_totais: 'Somaoffice Totais',
 }
 
-// Endpoints da API. Em "campos": nome do campo do formulário -> tipo de planilha.
-// O tipo "detalhamento" é reaproveitado nos dois endpoints.
+// Texto de ajuda dos arquivos opcionais, mostrado no card do endpoint (ver "opcionais" em ENDPOINTS).
+// "ausente": o arquivo não está na tela. "presente": ele está e será enviado junto.
+export const DICAS_OPCIONAIS = {
+  unidades_municipios: {
+    ausente: 'Opcional: Unidades e Municípios. Envie só quando a lista de cidades e unidades mudar. Vai junto com os outros arquivos.',
+    presente: 'Incluirá Unidades e Municípios: a lista atual do banco será substituída por este arquivo.',
+  },
+}
+
+// Endpoints da API. Em "campos": nome do campo do formulário -> tipo de planilha (obrigatórias).
+// Em "opcionais": mesmo formato, enviadas só se o arquivo estiver na tela.
+// O tipo "detalhamento" é reaproveitado nos dois endpoints. O histórico fica no banco, não é mais enviado.
 export const ENDPOINTS = [
   {
     path: '/somaoffice_update',
@@ -20,16 +27,15 @@ export const ENDPOINTS = [
       detalhamento_empresas_somaoffice: 'detalhamento',
       nectar_crm: 'nectar_crm',
       fortes_ag: 'fortes_ag',
-      somaoffice_passado: 'somaoffice_passado',
-      unidades_municipios: 'unidades_municipios',
+    },
+    opcionais: {
+      unidades_municipios: 'unidades_municipios', // só quando a lista de unidades mudou
     },
   },
   {
     path: '/somaoffice_tempo',
     titulo: 'Planilha de tempo',
     campos: {
-      somaoffice_tempo: 'somaoffice_tempo',
-      somaoffice_tempo_total: 'somaoffice_tempo_total',
       detalhamento_empresas: 'detalhamento',
       somaoffice_totais: 'somaoffice_totais',
     },
@@ -39,10 +45,7 @@ export const ENDPOINTS = [
 // Palavras do nome do arquivo usadas na detecção automática (testadas nesta ordem).
 const REGRAS = [
   ['detalhamento', [/detalhamento/]],
-  ['somaoffice_passado', [/passado/]],
-  ['somaoffice_tempo_total', [/tempo.*total/]],
   ['somaoffice_totais', [/totais?/]],
-  ['somaoffice_tempo', [/tempo/, /^export$/]],
   ['unidades_municipios', [/unidade/, /municipio/]],
   ['nectar_crm', [/nectar/, /crm/]],
   ['fortes_ag', [/fortes/, /(^|[^a-z])ag([^a-z]|$)/]],
