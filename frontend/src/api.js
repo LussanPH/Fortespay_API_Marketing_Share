@@ -70,9 +70,9 @@ export async function enviar(path, formData, chave) {
   return { status: 'erro', mensagem: await mensagemDeErro(resposta) }
 }
 
-// Baixa os dados atuais do banco em .xlsx.
-// Retorna { ok: true, blob, nomeArquivo } ou { ok: false, mensagem }
-export async function exportarDados(chave) {
+// Lista os .csv que a API consegue exportar.
+// Retorna { ok: true, arquivos: [{ arquivo, linhas }] } ou { ok: false, mensagem }
+export async function listarExportacoes(chave) {
   let resposta
   try {
     resposta = await fetch(`${BASE}/exportar`, { headers: { 'X-API-Key': chave } })
@@ -82,5 +82,20 @@ export async function exportarDados(chave) {
 
   if (!resposta.ok) return { ok: false, mensagem: await mensagemDeErro(resposta) }
 
-  return { ok: true, blob: await resposta.blob(), nomeArquivo: nomeDoArquivo(resposta, 'marketing_share.xlsx') }
+  return { ok: true, arquivos: await resposta.json() }
+}
+
+// Baixa um .csv dos dados atuais do banco.
+// Retorna { ok: true, blob, nomeArquivo } ou { ok: false, mensagem }
+export async function baixarCsv(chave, arquivo) {
+  let resposta
+  try {
+    resposta = await fetch(`${BASE}/exportar/${encodeURIComponent(arquivo)}`, { headers: { 'X-API-Key': chave } })
+  } catch {
+    return { ok: false, mensagem: ERRO_CONEXAO }
+  }
+
+  if (!resposta.ok) return { ok: false, mensagem: await mensagemDeErro(resposta) }
+
+  return { ok: true, blob: await resposta.blob(), nomeArquivo: nomeDoArquivo(resposta, arquivo) }
 }

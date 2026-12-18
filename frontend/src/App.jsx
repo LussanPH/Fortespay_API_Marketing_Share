@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ENDPOINTS, detectarTipo } from './config.js'
-import { DOCS_URL, chaveSalva, enviar, exportarDados, pingApi, salvarChave } from './api.js'
+import { DOCS_URL, chaveSalva, enviar, listarExportacoes, pingApi, salvarChave } from './api.js'
+import Exportacoes from './components/Exportacoes.jsx'
 import Dropzone from './components/Dropzone.jsx'
 import FileRow from './components/FileRow.jsx'
 import EndpointCard from './components/EndpointCard.jsx'
@@ -19,6 +20,7 @@ export default function App() {
   const [chave, setChave] = useState(chaveSalva)
   const [exportando, setExportando] = useState(false)
   const [erroExportar, setErroExportar] = useState('')
+  const [exportacoes, setExportacoes] = useState(null) // lista de .csv disponíveis para baixar
 
   useEffect(() => {
     pingApi().then(setApiOnline)
@@ -148,22 +150,14 @@ export default function App() {
     setEnviando(false)
   }
 
-  async function baixarDados() {
+  async function listarDados() {
     setExportando(true)
     setErroExportar('')
 
-    const r = await exportarDados(chave.trim())
+    const r = await listarExportacoes(chave.trim())
 
-    if (r.ok) {
-      const url = URL.createObjectURL(r.blob)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = r.nomeArquivo
-      link.click()
-      setTimeout(() => URL.revokeObjectURL(url), 1000)
-    } else {
-      setErroExportar(r.mensagem)
-    }
+    if (r.ok) setExportacoes(r.arquivos)
+    else setErroExportar(r.mensagem)
 
     setExportando(false)
   }
@@ -253,14 +247,15 @@ export default function App() {
           <button type="button" className="link" onClick={limparTudo} disabled={enviando}>
             Limpar tudo
           </button>
-          <button type="button" className="link" onClick={baixarDados} disabled={enviando || exportando || !chaveInformada}>
-            {exportando ? 'Gerando planilha…' : 'Baixar dados atuais (.xlsx)'}
+          <button type="button" className="link" onClick={listarDados} disabled={enviando || exportando || !chaveInformada}>
+            {exportando ? 'Consultando…' : 'Baixar dados atuais (.csv)'}
           </button>
           <a className="link" href={DOCS_URL} target="_blank" rel="noreferrer">
             Documentação da API
           </a>
         </div>
         {erroExportar && <p className="aviso">{erroExportar}</p>}
+        {exportacoes && <Exportacoes arquivos={exportacoes} chave={chave.trim()} />}
       </section>
     </main>
   )

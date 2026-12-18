@@ -459,6 +459,23 @@ body {
   gap: 12px;
 }
 
+.exportacoes {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.exportacao {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+}
+
+.exportacao__linhas { opacity: 0.6; }
+
 @media (max-width: 480px) {
   .card { padding: 24px 16px; }
   .select { flex-basis: 100%; order: 3; }
