@@ -48,12 +48,13 @@ COLS_TOTAIS = {
 METRICAS_TEMPO = [c for c in COLS_TEMPO if c not in ('Grupo', 'nome_empresa', 'cnpj', 'Empresas', 'Prim cashin', 'Mês', 'Ano')]
 METRICAS_TOTAIS = [c for c in COLS_TOTAIS if c != 'Data']
 
-VIEWS_EXPORTACAO = {
-    'Somaoffice_passado': 'vw_somaoffice_passado',
-    'Export': 'vw_somaoffice_tempo',
-    'Somaoffice_Tempo_Empresas': 'vw_somaoffice_tempo_empresas',
-    'Somaoffice_Tempo_Grupos': 'vw_somaoffice_tempo_grupos',
-    'Somaoffice_Tempo_Total': 'vw_somaoffice_tempo_total',
+# Arquivo baixado em GET /exportar/{arquivo} -> view de onde ele sai (um .csv por aba das planilhas antigas).
+ARQUIVOS_EXPORTACAO = {
+    'somaoffice_passado.csv': 'vw_somaoffice_passado',
+    'export.csv': 'vw_somaoffice_tempo',
+    'somaoffice_tempo_empresas.csv': 'vw_somaoffice_tempo_empresas',
+    'somaoffice_tempo_grupos.csv': 'vw_somaoffice_tempo_grupos',
+    'somaoffice_tempo_total.csv': 'vw_somaoffice_tempo_total',
 }
 
 
@@ -224,8 +225,15 @@ def ler_tempo_totais(conn):
     return df
 
 
-def ler_view(conn, nome : str):
-    return pd.read_sql(text(f"select * from {SCHEMA}.{nome}"), conn)
+def ler_view_em_partes(conn, nome : str, tamanho : int = 20_000):
+    """Lê a view em blocos de `tamanho` linhas, com cursor no servidor: a view nunca fica inteira na memória."""
+    streaming = conn.execution_options(stream_results=True)
+
+    return pd.read_sql(text(f"select * from {SCHEMA}.{nome}"), streaming, chunksize=tamanho)
+
+
+def contar_linhas_view(conn, nome : str):
+    return conn.execute(text(f"select count(*) from {SCHEMA}.{nome}")).scalar_one()
 
 
 def contar_linhas(conn):

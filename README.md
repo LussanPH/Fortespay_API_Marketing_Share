@@ -18,7 +18,8 @@ exports (Somaoffice, Nectar, Fortes AG)  ──►  API  ──►  Postgres (sc
 | ------ | -------------------- | --------------------------------------------------------------------------------- |
 | POST   | `/somaoffice_update` | Atualiza a base de clientes (tabela `somaoffice`)                                 |
 | POST   | `/somaoffice_tempo`  | Atualiza a evolução no tempo (tabelas `somaoffice_tempo` e `tempo_totais`)        |
-| GET    | `/exportar`          | Baixa os dados atuais em `.xlsx`, com as abas no formato das planilhas antigas    |
+| GET    | `/exportar`          | Lista os `.csv` disponíveis com os dados atuais (um por aba das planilhas antigas) |
+| GET    | `/exportar/{arquivo}` | Baixa um desses `.csv` (streaming, com gzip)                                     |
 
 **Todos exigem o header `X-API-Key`** com o valor da variável `API_KEY` do servidor. Sem chave configurada o servidor responde 503; com chave errada, 401.
 
@@ -115,9 +116,14 @@ curl -X POST http://localhost:8000/somaoffice_tempo \
 
 ---
 
-### `GET /exportar`
+### `GET /exportar` e `GET /exportar/{arquivo}`
 
-Devolve `marketing_share.xlsx` com as abas `Somaoffice_passado` (com a coluna `excluido_em`), `Export`, `Somaoffice_Tempo_Empresas`, `Somaoffice_Tempo_Grupos` e `Somaoffice_Tempo_Total`, com os mesmos nomes de colunas das planilhas antigas. É para quem ainda trabalha em planilha.
+Para quem ainda trabalha em planilha. Cada aba das planilhas antigas é um `.csv` baixado numa requisição separada, para não estourar o limite de transferência do Render:
+
+- `GET /exportar` devolve a lista JSON `[{"arquivo": "export.csv", "linhas": 1234}, ...]`.
+- `GET /exportar/{arquivo}` baixa um deles: `somaoffice_passado.csv` (com a coluna `excluido_em`), `export.csv`, `somaoffice_tempo_empresas.csv`, `somaoffice_tempo_grupos.csv` ou `somaoffice_tempo_total.csv`. Arquivo desconhecido responde 404.
+
+Os nomes de colunas são os das planilhas antigas. O formato é o do Excel pt-BR (`;` como separador, `,` como decimal, UTF-8 com BOM), o mesmo aceito nos uploads. O servidor lê o banco em blocos e envia em streaming; com `Accept-Encoding: gzip` (o navegador e o `curl --compressed` enviam) a resposta vai comprimida.
 
 ---
 

@@ -1,12 +1,14 @@
 from fastapi import FastAPI, UploadFile, File, Form, Depends, Header, HTTPException
 from fastapi.responses import StreamingResponse, JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
+from sqlalchemy import text
 from functions import limpar_detalhamento_empresas, extrair_df_dados, update_somaoffice, update_somaoffice_tempo, update_somaoffice_tempo_totais, data_referencia
 import db
 import pandas as pd
 import numpy as np
 import os
-import io
+import itertools
 import json
 import secrets
 from datetime import timedelta
@@ -32,11 +34,13 @@ app.add_middleware(
     expose_headers=["Content-Disposition"],
 )
 
-XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+# Os CSVs são texto repetitivo e encolhem bastante: é isso que reduz a transferência no Render.
+app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 # CSV no padrão do Excel pt-BR: separador ";", decimal "," e UTF-8 com BOM (senão os acentos quebram).
 CSV_SEP = ";"
 CSV_DECIMAL = ","
+BOM = "\ufeff"
 
 
 def exigir_chave(x_api_key : str | None = Header(None)):
@@ -79,7 +83,7 @@ def arquivos_da_carga(**uploads):
 
 
 def sem_fuso(df : pd.DataFrame):
-    # O Excel não aceita datas com fuso horário.
+    # Datas com fuso viram horário de São Paulo sem fuso (o Excel não lida com fuso).
     df = df.copy()
 
     for coluna in df.columns:
@@ -223,20 +227,53 @@ async def somaoffice_tempo(detalhamento_empresas : UploadFile = File(...),
 
 @app.get("/exportar", dependencies=[Depends(exigir_chave)])
 def exportar():
-    # Para quem ainda usa planilha: os dados atuais do banco no formato das abas antigas.
+    # Lista os arquivos disponíveis. Cada um é baixado separado em /exportar/{arquivo}, para a resposta ficar pequena.
     try:
-        buffer = io.BytesIO()
+        with db.leitura() as conn:
+            return [{"arquivo": arquivo, "linhas": db.contar_linhas_view(conn, view)}
+                    for arquivo, view in db.ARQUIVOS_EXPORTACAO.items()]
 
-        with db.leitura() as conn, pd.ExcelWriter(buffer, engine="openpyxl") as escritor:
-            for aba, view in db.VIEWS_EXPORTACAO.items():
-                sem_fuso(db.ler_view(conn, view)).to_excel(escritor, sheet_name=aba, index=False)
 
-        buffer.seek(0)
+    except Exception as e:
+        raise falha(e)
+
+
+def gerar_csv(view : str):
+    # Lê a view em blocos e emite cada um já em CSV: a memória não cresce com o tamanho da tabela.
+    with db.leitura() as conn:
+        primeira = True
+
+        for parte in db.ler_view_em_partes(conn, view):
+            csv = sem_fuso(parte).to_csv(sep=CSV_SEP, decimal=CSV_DECIMAL, index=False, header=primeira, lineterminator="\n")
+
+            yield (BOM + csv if primeira else csv).encode("utf-8")
+
+            primeira = False
+
+        if primeira:
+            # View vazia: só o cabeçalho.
+            vazia = pd.read_sql(text(f"select * from {db.SCHEMA}.{view} limit 0"), conn)
+
+            yield (BOM + vazia.to_csv(sep=CSV_SEP, index=False, lineterminator="\n")).encode("utf-8")
+
+
+@app.get("/exportar/{arquivo}", dependencies=[Depends(exigir_chave)])
+def exportar_arquivo(arquivo : str):
+    view = db.ARQUIVOS_EXPORTACAO.get(arquivo)
+
+    if view is None:
+        raise HTTPException(status_code=404, detail=f"Arquivo desconhecido. Disponíveis: {', '.join(db.ARQUIVOS_EXPORTACAO)}.")
+
+    try:
+        partes = gerar_csv(view)
+
+        # Puxa o primeiro bloco antes de responder: se o banco falhar, ainda dá para devolver um erro de verdade (500).
+        primeiro = next(partes)
 
         return StreamingResponse(
-            buffer,
-            media_type=XLSX,
-            headers={"Content-Disposition":'attachment; filename="marketing_share.xlsx"'}
+            itertools.chain([primeiro], partes),
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition":f'attachment; filename="{arquivo}"'}
         )
 
 
